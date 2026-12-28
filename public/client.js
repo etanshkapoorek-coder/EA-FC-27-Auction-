@@ -361,6 +361,46 @@ function renderLiveLobby(){
     ${st.isHost ? `<button class="btn" ${canStart?"":"disabled"} onclick="startLiveAuction()">Start the auction →</button><div class="tiny">Need at least 2 managers to start.</div>` : `<p class="tiny">Waiting for the host to start the auction…</p>`}
   </div>`;
 }
+/* ---------- Player cards ----------
+   An original card design inspired by the FC regular rating-card layout
+   (rating, position, name, club). No EA artwork or player photos are used.
+   If a player object ever carries real face stats (p.stats = {PAC,SHO,PAS,DRI,DEF,PHY})
+   they're shown automatically; otherwise the card shows category + base price. */
+// Real FC cards show a short (surname) name. Keep the full name when it's short enough to fit.
+const NAME_PARTICLES = ["van","de","da","di","von","der","dos","du","le","la","el","al","mac"];
+function cardName(full){
+  if(full.length<=14) return full;
+  const w = full.split(" ");
+  if(w.length===1) return full;
+  let i = w.length-1;
+  if(w[i].endsWith(".") && i>0) i--;                       // "Vini Jr." style suffixes
+  while(i>0 && NAME_PARTICLES.includes(w[i-1].toLowerCase())) i--;   // "van Dijk", "Mac Allister"
+  return w.slice(i).join(" ");
+}
+function cardTier(o){ return o>=88 ? "t4" : o>=84 ? "t3" : o>=80 ? "t2" : "t1"; }
+function playerCardHtml(p, size, caption, extraCls){
+  const stats = p.stats;
+  const lower = stats
+    ? `<div class="fcStats">${(p.pos==="GK" ? ["DIV","HAN","KIC","REF","SPD","POS"] : ["PAC","SHO","PAS","DRI","DEF","PHY"]).map((k,i)=>`<div><b>${stats[i]}</b> <span>${k}</span></div>`).join("")}</div>`
+    : `<div class="fcInfo">${escapeHtml(CAT_LABEL[p.cat]||"")}<br>Base ${money(p.base)}</div>`;
+  const shown = cardName(p.n);
+  const dl = shown.length;
+  const nameCls = dl>16 ? "xxl" : dl>13 ? "xl" : dl>10 ? "l" : "";
+  return `<div class="fcWrap ${extraCls||""}">
+    <div class="fcCard ${size||"lg"} ${cardTier(p.o)}" title="${escapeHtml(p.n)}">
+      <div class="fcInner">
+        <div class="fcOvr">${p.o}</div>
+        <div class="fcPos">${escapeHtml(p.pos)}</div>
+        <div class="fcPhoto"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="36" r="17"/><path d="M14 98c2-24 16-36 36-36s34 12 36 36z"/></svg></div>
+        <div class="fcName ${nameCls}">${escapeHtml(shown)}</div>
+        <div class="fcRule"></div>
+        <div class="fcClub">${escapeHtml(p.c)}</div>
+        ${lower}
+      </div>
+    </div>
+    ${caption?`<div class="fcCap">${caption}</div>`:""}
+  </div>`;
+}
 function renderMySquadSoFar(st){
   const meId = st.myManagerId;
   if(!meId) return "";
@@ -369,7 +409,7 @@ function renderMySquadSoFar(st){
     .map(([pid,s])=>({p:PLAYERS[parseInt(pid,10)], price:s.price}))
     .sort((a,b)=>b.p.o-a.p.o);
   const total = mine.reduce((a,x)=>a+x.price,0);
-  const chips = mine.map(x=>`<div class="benchCard"><b>${escapeHtml(x.p.n)}</b><span class="tag">${x.p.pos} · ${x.p.o} OVR · ${money(x.price)}</span></div>`).join("");
+  const chips = mine.map(x=>playerCardHtml(x.p, "sm", "Paid "+money(x.price))).join("");
   return `<div class="card">
     <h3 class="display">Your squad so far (${mine.length})</h3>
     ${mine.length ? `<div class="bench">${chips}</div><div class="tiny" style="margin-top:8px;">Total spent: ${money(total)}</div>` : `<p class="tiny">No players bought yet — get in there!</p>`}
@@ -424,9 +464,7 @@ function renderLiveAuction(){
   <div class="progressBar"><div class="progressFill" style="width:${Math.round((cur/order.length)*100)}%"></div></div>
   <div class="lot">
     <div class="catTag">${auctionGroupLabel(p.pos)} · Base ${money(p.base)}</div>
-    <div class="ovrBadge"><b>${p.o}</b><span>OVR</span></div>
-    <h2 class="display pname">${escapeHtml(p.n)}</h2>
-    <div class="pmeta">${escapeHtml(p.c)} &middot; ${p.pos}</div>
+    ${playerCardHtml(p, "lg")}
     <div class="priceRow">
       <div class="priceBox"><div class="lbl">Current bid</div><div class="val">${money(st.currentPrice)}</div>
       <div class="bidder">${st.currentBidder? escapeHtml((st.managers[st.currentBidder]||{}).name||"—") : "No bids yet"}</div></div>
@@ -516,9 +554,9 @@ function buildBenchListHtml(players, slots){
   if(!players.length) return `<div class="tiny">None bought.</div>`;
   return players.slice().sort((a,b)=>b.o-a.o).map(p=>{
     const used = Object.values(slots).includes(p.id);
-    if(used) return `<div class="benchCard used"><b>${escapeHtml(p.n)}</b><span class="tag">(${p.pos}) · ${p.o} OVR</span><span class="tiny">On the pitch</span></div>`;
+    if(used) return playerCardHtml(p, "sm", "On the pitch", "used");
     const isSel = SELECTED && SELECTED.type==="bench" && SELECTED.playerId===p.id;
-    return `<div class="benchCard ${isSel?"selected":""}" onclick="selectBench(${p.id})"><b>${escapeHtml(p.n)}</b><span class="tag">(${p.pos}) · ${p.o} OVR · ${escapeHtml(p.c)}</span><span class="tiny">${isSel?"Selected — now tap a slot":"Tap to select"}</span></div>`;
+    return `<div class="fcPick ${isSel?"selected":""}" onclick="selectBench(${p.id})">${playerCardHtml(p, "sm", isSel?"Selected — now tap a slot":"Tap to select")}</div>`;
   }).join("");
 }
 
@@ -1118,7 +1156,7 @@ function closePeek(){ S.peekManager=null; render(); }
 function renderSquadsSoFarOffline(){
   const cards = S.managers.map(m=>{
     const mine = m.squad.map(id=>S.pool[id]).sort((a,b)=>b.o-a.o);
-    const chips = mine.map(p=>`<div class="benchCard"><b>${escapeHtml(p.n)}</b><span class="tag">${p.pos} · ${p.o} OVR</span></div>`).join("") || `<p class="tiny">No players bought yet.</p>`;
+    const chips = mine.map(p=>playerCardHtml(p, "sm", "Paid "+money(p.price))).join("") || `<p class="tiny">No players bought yet.</p>`;
     return `<div class="card">
       <h3 class="display">${escapeHtml(m.name)}'s squad so far (${mine.length})</h3>
       <div class="bench">${chips}</div>
@@ -1163,9 +1201,7 @@ function renderAuction(){
   <div class="progressBar"><div class="progressFill" style="width:${pct}%"></div></div>
   <div class="lot">
     <div class="catTag">${auctionGroupLabel(p.pos)} · Base ${money(p.base)}</div>
-    <div class="ovrBadge"><b>${p.o}</b><span>OVR</span></div>
-    <h2 class="display pname">${escapeHtml(p.n)}</h2>
-    <div class="pmeta">${escapeHtml(p.c)} &middot; ${p.pos}</div>
+    ${playerCardHtml(p, "lg")}
     <div class="priceRow">
       <div class="priceBox"><div class="lbl">Current bid</div><div class="val">${money(S.currentPrice)}</div>
       <div class="bidder">${S.currentBidder!==null? escapeHtml(S.managers.find(m=>m.id===S.currentBidder).name) : "No bids yet"}</div></div>
